@@ -6,6 +6,12 @@ manages the users and has two small server tools.
 
 This is a practice app for the Computer Security course. Do not deploy it anywhere real.
 
+## Team members
+
+- Liu Yunfei（柳云飞）
+- chen ziming（陈子明）
+- Viclant（吴彦澜）
+
 ## Run it
 
 You need Docker with the Compose plugin.
