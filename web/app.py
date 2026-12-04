@@ -9,6 +9,7 @@ import hmac
 import time
 import base64
 import hashlib
+import secrets
 import subprocess
 from decimal import Decimal, InvalidOperation
 
@@ -121,6 +122,42 @@ def login_required(role=None):
     if role and session.get("role") != role:
         return False
     return True
+
+
+# --- CSRF protection ----------------------------------------------------------
+CSRF_EXEMPT = {"login", "static"}
+
+
+def csrf_token():
+    """The token this session must send with every state-changing form."""
+    token = session.get("csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["csrf_token"] = token
+    return token
+
+
+app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+@app.before_request
+def check_csrf():
+    """Reject state-changing requests that do not carry this session's token."""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+    endpoint = request.endpoint or ""
+    if endpoint in CSRF_EXEMPT:
+        return None
+    # The JSON API authenticates with a Bearer token, not with the cookie.
+    if endpoint.startswith("api_"):
+        return None
+    if "user_id" not in session:
+        return None
+    expected = session.get("csrf_token")
+    given = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if not expected or not given or not hmac.compare_digest(expected, given):
+        return "CSRF token missing or wrong", 400
+    return None
 
 
 def parse_amount(text):
