@@ -124,11 +124,14 @@ def login_required(role=None):
 
 
 def parse_amount(text):
-    """Read a money amount typed by the user. Returns None if it is not a number."""
+    """Read a money amount typed by the user. Returns None if it is not a real number."""
     try:
-        return Decimal(text).quantize(Decimal("0.01"))
+        value = Decimal(text)
     except (InvalidOperation, TypeError):
         return None
+    if not value.is_finite():
+        return None
+    return value.quantize(Decimal("0.01"))
 
 
 # --- Login --------------------------------------------------------------------
@@ -195,6 +198,41 @@ def wallet():
                            token=session.get("token"))
 
 
+def move_money(from_id, to_id, amount, message):
+    """Move money between two cards, atomically.
+
+    Returns False when the sender does not have enough money. The two balance
+    updates and the receipt are committed together, or not at all.
+    """
+    conn = get_db()
+    conn.autocommit = False
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE users SET balance = balance - %s WHERE id = %s AND balance >= %s",
+            (amount, from_id, amount),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        cur.execute(
+            "UPDATE users SET balance = balance + %s WHERE id = %s",
+            (amount, to_id),
+        )
+        cur.execute(
+            "INSERT INTO transactions (kind, from_id, to_id, amount, message) "
+            "VALUES ('transfer', %s, %s, %s, %s)",
+            (from_id, to_id, amount, message),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 @app.route("/transfer", methods=["POST"])
 def transfer():
     if not login_required("student"):
@@ -206,16 +244,12 @@ def transfer():
         "SELECT id FROM users WHERE username = %s AND role = 'student'",
         (request.form.get("to", "").strip(),),
     )
-    if amount is None or not friend or friend[0]["id"] == me:
+    if amount is None or amount <= 0 or not friend or friend[0]["id"] == me:
         flash("Transfer refused: check the name and the amount.")
         return redirect(url_for("wallet"))
-    query("UPDATE users SET balance = balance - %s WHERE id = %s", (amount, me))
-    query("UPDATE users SET balance = balance + %s WHERE id = %s", (amount, friend[0]["id"]))
-    query(
-        "INSERT INTO transactions (kind, from_id, to_id, amount, message) "
-        "VALUES ('transfer', %s, %s, %s, %s)",
-        (me, friend[0]["id"], amount, message),
-    )
+    if not move_money(me, friend[0]["id"], amount, message):
+        flash("Transfer refused: not enough money on your card.")
+        return redirect(url_for("wallet"))
     log(f"transfer from={session['username']} to_id={friend[0]['id']} amount={amount}")
     flash("Money sent.")
     return redirect(url_for("wallet"))
