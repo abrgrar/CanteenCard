@@ -12,6 +12,9 @@ import hashlib
 import secrets
 import subprocess
 from decimal import Decimal, InvalidOperation
+from math import ceil
+from threading import Lock
+from time import monotonic
 
 import click
 import psycopg2
@@ -203,6 +206,29 @@ def parse_amount(text):
 
 
 # --- Login --------------------------------------------------------------------
+LOGIN_WINDOW_SECONDS = 60
+LOGIN_ATTEMPT_LIMIT = 10
+login_attempts = {}
+login_window = None
+login_attempts_lock = Lock()
+
+
+def login_retry_after(address):
+    global login_window
+    with login_attempts_lock:
+        now = monotonic()
+        window = int(now // LOGIN_WINDOW_SECONDS)
+        if window != login_window:
+            login_attempts.clear()
+            login_window = window
+
+        count = login_attempts.get(address, 0)
+        if count >= LOGIN_ATTEMPT_LIMIT:
+            return ceil((window + 1) * LOGIN_WINDOW_SECONDS - now)
+        login_attempts[address] = count + 1
+        return None
+
+
 @app.route("/")
 def index():
     role = session.get("role")
@@ -219,6 +245,11 @@ def index():
 def login():
     error = None
     if request.method == "POST":
+        retry_after = login_retry_after(request.remote_addr)
+        if retry_after is not None:
+            error = "Too many sign-in attempts. Try again shortly."
+            return render_template("login.html", error=error), 429, {"Retry-After": str(retry_after)}
+
         username = request.form.get("username", "")
         password = request.form.get("password", "")
         rows = query("SELECT id, username, role, password FROM users WHERE username = %s", (username,))
