@@ -13,12 +13,14 @@ import secrets
 import subprocess
 from decimal import Decimal, InvalidOperation
 
+import click
 import psycopg2
 import psycopg2.extras
 from flask import (
     Flask, request, session, redirect, url_for,
     render_template, jsonify, flash,
 )
+from werkzeug.security import check_password_hash, generate_password_hash
 
 # --- Configuration ------------------------------------------------------------
 DB_HOST = os.environ.get("DB_HOST", "db")
@@ -65,8 +67,37 @@ def query(sql, params=None):
 
 
 # --- Passwords ----------------------------------------------------------------
+LEGACY_PASSWORD_PREFIX = "legacy-scrypt$"
+
+
 def hash_password(password):
-    return hashlib.md5(password.encode()).hexdigest()
+    return generate_password_hash(password, method="scrypt")
+
+
+def wrap_legacy_password(digest):
+    return LEGACY_PASSWORD_PREFIX + hash_password(digest)
+
+
+def password_matches(stored_hash, password):
+    if stored_hash.startswith(LEGACY_PASSWORD_PREFIX):
+        stored_hash = stored_hash.removeprefix(LEGACY_PASSWORD_PREFIX)
+        password = hashlib.md5(password.encode(), usedforsecurity=False).hexdigest()
+    return check_password_hash(stored_hash, password)
+
+
+@app.cli.command("upgrade-password-hashes")
+def upgrade_password_hashes():
+    """Protect passwords in a database created before the scrypt change."""
+    old_passwords = query("SELECT id, password FROM users WHERE password ~ '^[0-9a-f]{32}$'")
+    for user in old_passwords:
+        query(
+            "UPDATE users SET password = %s WHERE id = %s AND password = %s",
+            (wrap_legacy_password(user["password"]), user["id"], user["password"]),
+        )
+    click.echo("Password hash upgrade complete.")
+
+
+DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 
 
 # --- API tokens (JWT, HS256) --------------------------------------------------
@@ -190,13 +221,15 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "")
         password = request.form.get("password", "")
-        rows = query(
-            "SELECT id, username, role FROM users "
-            "WHERE username = %s AND password = %s",
-            (username, hash_password(password)),
-        )
-        if rows:
-            user = rows[0]
+        rows = query("SELECT id, username, role, password FROM users WHERE username = %s", (username,))
+        user = rows[0] if rows else None
+        stored_hash = user["password"] if user else DUMMY_PASSWORD_HASH
+        if password_matches(stored_hash, password) and user:
+            if stored_hash.startswith(LEGACY_PASSWORD_PREFIX):
+                query(
+                    "UPDATE users SET password = %s WHERE id = %s AND password = %s",
+                    (hash_password(password), user["id"], stored_hash),
+                )
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["role"] = user["role"]
