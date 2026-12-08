@@ -25,6 +25,14 @@ class TopUpTests(unittest.TestCase):
         self.assertEqual(response.location, "/login")
         credit_card.assert_not_called()
 
+    @patch("app.credit_card")
+    def test_administrator_cannot_top_up(self, credit_card):
+        response = self.submit_topup("admin")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/login")
+        credit_card.assert_not_called()
+
     @patch("app.log")
     def test_cashier_top_up_updates_balance_and_writes_receipt(self, _log):
         db = sqlite3.connect(":memory:")
