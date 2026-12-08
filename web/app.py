@@ -380,12 +380,14 @@ def api_receipt(receipt_id):
     ident = current_identity()
     if not ident:
         return jsonify({"error": "unauthorized"}), 401
+    user_id = ident.get("user_id")
     rows = query(
         "SELECT t.id, t.kind, t.amount, t.message, t.created_at, "
         "f.username AS sender, d.username AS receiver "
         "FROM transactions t JOIN users f ON f.id = t.from_id "
-        "JOIN users d ON d.id = t.to_id WHERE t.id = %s",
-        (receipt_id,),
+        "JOIN users d ON d.id = t.to_id "
+        "WHERE t.id = %s AND (t.from_id = %s OR t.to_id = %s)",
+        (receipt_id, user_id, user_id),
     )
     if not rows:
         return jsonify({"error": "not found"}), 404
