@@ -39,3 +39,9 @@ class ReceiptTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["sender"], "sender")
+
+    def test_recipient_can_read_receipt(self):
+        response = self.receipt_for(2)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["receiver"], "recipient")
