@@ -45,3 +45,9 @@ class ReceiptTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["receiver"], "recipient")
+
+    def test_unrelated_student_cannot_read_receipt(self):
+        response = self.receipt_for(3)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json, {"error": "not found"})
