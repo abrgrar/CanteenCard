@@ -29,4 +29,4 @@ One row per flaw. Every row needs an attack that **you ran yourself** on your ow
 
 ## The most severe flaw
 
-Three sentences: which flaw, why it is the worst one, and how you fixed it.
+The missing cashier-role check on web top-ups was the most severe flaw documented in this audit. It allowed a signed-in student to add unauthorized funds to a card and create a corresponding transaction record. We fixed it by enforcing the cashier role on the server before processing a top-up.
