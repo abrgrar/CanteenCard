@@ -1,0 +1,6 @@
+{
+  "href": "http://127.0.0.1:8092/wallet",
+  "title": "CanteenCard",
+  "body": "CanteenCard\neve student\nLog out\nMy card\n\nBalance: 45.00 \u20ac\n\nSend money to a friend\nTo\nAmount\nMessage\nSend\n\nNot sure of the name? Find a student.\n\nHistory\nReceipt\tFrom\tTo\tAmount\tMessage\n#18\teve\tfrank\t2.00\tYou forgot your card again\n#10\tdave\teve\t1.80\tVending machine\n#4\tcashier.diaz\teve\t15.00\tTop-up at the desk\nYour API token\n\nSend it as Authorization: Bearer \u2026 to read a receipt from a script.\n\n[REDACTED JWT]",
+  "responseStatus": 200
+}

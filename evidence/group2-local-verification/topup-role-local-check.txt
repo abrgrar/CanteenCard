@@ -1,0 +1,2 @@
+Baseline: wallet HTTP 200; student /topup HTTP 302; Eve balance 45.00 -> 50.00; topup records 1 -> 2.
+Fixed: wallet HTTP 200; student /topup HTTP 302 Location Location: /login; Eve balance 45.00 -> 45.00; topup records 1 -> 1.
