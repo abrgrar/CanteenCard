@@ -14,7 +14,6 @@ One row per flaw. Every row needs an attack that **you ran yourself** on your ow
 
 | # | Flaw | Where (file and function, or URL) | How to attack (exact steps or command) | What the attacker gets | Severity | Fixed? (commit) |
 |---|---|---|---|---|---|---|
-| example | Name of the flaw | `web/app.py`, function `...` | The command or the steps, so that someone else can repeat it | What you could read, change or run | Critical / High / Medium / Low | `abc1234` or "no" |
 | 1 | Unsalted MD5 password hashes | `web/app.py`, `hash_password()` and `login()` | On the local baseline, Alice's stored hash exactly matched `MD5("alicepw")` (32 hex chars, no salt). The fixed branch uses salted scrypt; I simulated a legacy MD5 upgrade and Alice could still sign in. | Someone with the database could try common passwords against the hashes offline. | High | `978eebe` |
 | 2 | Missing login rate limit | `web/app.py`, `login()` | I sent 12 wrong-password submissions through the local login form from one address. Baseline: 12×HTTP 200. Fixed: first 10×200, then 429 with `Retry-After`. | The login form allowed repeated password guesses without a cooldown. | Medium | `6b787ed` |
 | 5 | Missing receipt ownership check | `web/app.py`, `api_receipt()` | As Alice, I opened `/api/receipt/1` (Bob → Carol, €4.50). Baseline returned 200 with the message; fixed returned 404. Bob and Carol still got 200. | A signed-in user could read another student's transaction details, including the amount and message. | Medium | `99fbd37` |
