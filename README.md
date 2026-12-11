@@ -54,6 +54,21 @@ docker compose up        # reloads the seed data
 
 After you change the code, rebuild: `docker compose up --build`.
 
+If you are keeping a database initialized before the password hashing update,
+upgrade it once with the new image before signing in:
+
+```
+docker compose build web
+docker compose run --rm web flask --app app upgrade-password-hashes
+docker compose up -d
+```
+
+This keeps existing balances and passwords. The next successful sign-in
+replaces the upgraded hash with a scrypt hash of the password itself.
+
+The login form allows up to 10 sign-in submissions per client IP in each
+60-second window. This counter is kept in the running Flask process.
+
 ## Your audit
 
 Write your findings in [`AUDIT.md`](AUDIT.md). The project brief is on the course site.

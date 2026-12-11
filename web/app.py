@@ -12,13 +12,18 @@ import hashlib
 import secrets
 import subprocess
 from decimal import Decimal, InvalidOperation
+from math import ceil
+from threading import Lock
+from time import monotonic
 
+import click
 import psycopg2
 import psycopg2.extras
 from flask import (
     Flask, request, session, redirect, url_for,
     render_template, jsonify, flash,
 )
+from werkzeug.security import check_password_hash, generate_password_hash
 
 # --- Configuration ------------------------------------------------------------
 DB_HOST = os.environ.get("DB_HOST", "db")
@@ -65,8 +70,37 @@ def query(sql, params=None):
 
 
 # --- Passwords ----------------------------------------------------------------
+LEGACY_PASSWORD_PREFIX = "legacy-scrypt$"
+
+
 def hash_password(password):
-    return hashlib.md5(password.encode()).hexdigest()
+    return generate_password_hash(password, method="scrypt")
+
+
+def wrap_legacy_password(digest):
+    return LEGACY_PASSWORD_PREFIX + hash_password(digest)
+
+
+def password_matches(stored_hash, password):
+    if stored_hash.startswith(LEGACY_PASSWORD_PREFIX):
+        stored_hash = stored_hash.removeprefix(LEGACY_PASSWORD_PREFIX)
+        password = hashlib.md5(password.encode(), usedforsecurity=False).hexdigest()
+    return check_password_hash(stored_hash, password)
+
+
+@app.cli.command("upgrade-password-hashes")
+def upgrade_password_hashes():
+    """Protect passwords in a database created before the scrypt change."""
+    old_passwords = query("SELECT id, password FROM users WHERE password ~ '^[0-9a-f]{32}$'")
+    for user in old_passwords:
+        query(
+            "UPDATE users SET password = %s WHERE id = %s AND password = %s",
+            (wrap_legacy_password(user["password"]), user["id"], user["password"]),
+        )
+    click.echo("Password hash upgrade complete.")
+
+
+DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 
 
 # --- API tokens (JWT, HS256) --------------------------------------------------
@@ -172,6 +206,29 @@ def parse_amount(text):
 
 
 # --- Login --------------------------------------------------------------------
+LOGIN_WINDOW_SECONDS = 60
+LOGIN_ATTEMPT_LIMIT = 10
+login_attempts = {}
+login_window = None
+login_attempts_lock = Lock()
+
+
+def login_retry_after(address):
+    global login_window
+    with login_attempts_lock:
+        now = monotonic()
+        window = int(now // LOGIN_WINDOW_SECONDS)
+        if window != login_window:
+            login_attempts.clear()
+            login_window = window
+
+        count = login_attempts.get(address, 0)
+        if count >= LOGIN_ATTEMPT_LIMIT:
+            return ceil((window + 1) * LOGIN_WINDOW_SECONDS - now)
+        login_attempts[address] = count + 1
+        return None
+
+
 @app.route("/")
 def index():
     role = session.get("role")
@@ -188,15 +245,22 @@ def index():
 def login():
     error = None
     if request.method == "POST":
+        retry_after = login_retry_after(request.remote_addr)
+        if retry_after is not None:
+            error = "Too many sign-in attempts. Try again shortly."
+            return render_template("login.html", error=error), 429, {"Retry-After": str(retry_after)}
+
         username = request.form.get("username", "")
         password = request.form.get("password", "")
-        rows = query(
-            "SELECT id, username, role FROM users "
-            "WHERE username = %s AND password = %s",
-            (username, hash_password(password)),
-        )
-        if rows:
-            user = rows[0]
+        rows = query("SELECT id, username, role, password FROM users WHERE username = %s", (username,))
+        user = rows[0] if rows else None
+        stored_hash = user["password"] if user else DUMMY_PASSWORD_HASH
+        if password_matches(stored_hash, password) and user:
+            if stored_hash.startswith(LEGACY_PASSWORD_PREFIX):
+                query(
+                    "UPDATE users SET password = %s WHERE id = %s AND password = %s",
+                    (hash_password(password), user["id"], stored_hash),
+                )
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["role"] = user["role"]
@@ -316,12 +380,14 @@ def api_receipt(receipt_id):
     ident = current_identity()
     if not ident:
         return jsonify({"error": "unauthorized"}), 401
+    user_id = ident.get("user_id")
     rows = query(
         "SELECT t.id, t.kind, t.amount, t.message, t.created_at, "
         "f.username AS sender, d.username AS receiver "
         "FROM transactions t JOIN users f ON f.id = t.from_id "
-        "JOIN users d ON d.id = t.to_id WHERE t.id = %s",
-        (receipt_id,),
+        "JOIN users d ON d.id = t.to_id "
+        "WHERE t.id = %s AND (t.from_id = %s OR t.to_id = %s)",
+        (receipt_id, user_id, user_id),
     )
     if not rows:
         return jsonify({"error": "not found"}), 404
@@ -364,7 +430,7 @@ def cashier():
 
 @app.route("/topup", methods=["POST"])
 def topup():
-    if not login_required():
+    if not login_required("cashier"):
         return redirect(url_for("login"))
     amount = parse_amount(request.form.get("amount"))
     username = request.form.get("username", "").strip()

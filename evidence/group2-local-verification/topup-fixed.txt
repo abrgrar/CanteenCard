@@ -1,0 +1,1 @@
+Alice valid-CSRF /topup on fixed branch: POST HTTP 302; Location: /login; Eve balance 45.00 -> 45.00; Eve top-up count=1.

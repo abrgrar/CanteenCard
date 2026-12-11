@@ -1,0 +1,1 @@
+Alice valid-CSRF /topup on baseline: POST HTTP 302; Eve balance 45.00 -> 50.00; Eve top-up count=2.
