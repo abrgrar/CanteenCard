@@ -1,0 +1,6 @@
+{
+  "href": "http://127.0.0.1:8091/api/receipt/1",
+  "title": "",
+  "body": "{\n  \"amount\": \"4.50\",\n  \"created_at\": \"2026-11-03 12:00:00\",\n  \"id\": 1,\n  \"kind\": \"transfer\",\n  \"message\": \"Thanks for lunch!\",\n  \"receiver\": \"carol\",\n  \"sender\": \"bob\"\n}\n",
+  "responseStatus": 200
+}

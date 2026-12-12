@@ -1,0 +1,66 @@
+{
+  "repository": "https://github.com/abrgrar/CanteenCard",
+  "baseline_ref": "origin/main",
+  "fixed_ref": "origin/fix/group2-auth-access-control",
+  "baseline_local_commit": "0dd0e49",
+  "fixed_local_commit": "d702209",
+  "scope": "Two isolated local Compose copies with separate disposable PostgreSQL volumes; no remote or original checkout writes.",
+  "checks": {
+    "1_unsalted_md5": {
+      "baseline": {
+        "alice_seed_password": "alicepw",
+        "stored_hash_equals_md5_of_seed_password": true,
+        "hash_length": 32,
+        "salted": false
+      },
+      "fixed": {
+        "hash_method": "scrypt",
+        "same_password_generates_different_hashes": true,
+        "correct_password_verifies": true,
+        "wrong_password_rejected": true,
+        "legacy_md5_upgrade_command": "Password hash upgrade complete.",
+        "db_counts_balance_transactions_before": "15|271.85|25",
+        "db_counts_balance_transactions_after_upgrade_and_login": "15|271.85|25",
+        "alice_login_after_upgrade_http": 302,
+        "stored_hash_after_login_prefix": "scrypt:"
+      }
+    },
+    "2_login_rate_limit": {
+      "requests": 12,
+      "baseline_statuses": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200],
+      "fixed_statuses": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 429, 429],
+      "fixed_retry_after_seconds_on_first_429": 54
+    },
+    "5_receipt_ownership": {
+      "receipt_id": 1,
+      "sender": "bob",
+      "recipient": "carol",
+      "baseline_unrelated_alice_http": 200,
+      "fixed_unrelated_alice_http": 404,
+      "fixed_sender_bob_http": 200,
+      "fixed_recipient_carol_http": 200,
+      "receipt_amount": "4.50",
+      "receipt_message": "Thanks for lunch!"
+    },
+    "6_cashier_role_on_topup": {
+      "student": "alice",
+      "target_card": "eve",
+      "amount": "5.00",
+      "valid_wallet_csrf_token_used": true,
+      "baseline_post_topup_http": 302,
+      "baseline_eve_balance": ["45.00", "50.00"],
+      "baseline_eve_topup_count": [1, 2],
+      "fixed_student_post_http": 302,
+      "fixed_redirect_location": "/login",
+      "fixed_eve_balance": ["45.00", "45.00"],
+      "fixed_eve_topup_count": [1, 1],
+      "fixed_cashier_positive_path_test": "passed in test_topup.py"
+    },
+    "fixed_branch_test_suite": {
+      "command": "CANTEENCARD_TEST_POSTGRES=1 python -m unittest discover -s /app/tests -p 'test_*.py'",
+      "tests_run": 13,
+      "passed": 13,
+      "failed": 0
+    }
+  }
+}

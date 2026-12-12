@@ -1,0 +1,6 @@
+{
+  "href": "http://127.0.0.1:8092/api/receipt/1",
+  "title": "",
+  "body": "{\n  \"error\": \"not found\"\n}\n",
+  "responseStatus": 404
+}
