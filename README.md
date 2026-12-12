@@ -31,6 +31,11 @@ http://localhost:8081
 
 CanteenCard uses ports **8081** and **5433**, so it can run next to NotesApp.
 
+The single Web process generates separate random keys for session cookies and
+API tokens at startup. Sign in again after restarting it. For persistent keys,
+set two different random values in the Web service environment, `SECRET_KEY`
+and `JWT_SECRET`, each generated from at least 32 random bytes.
+
 ## Test account
 
 | Role    | Username | Password  |

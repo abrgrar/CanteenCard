@@ -30,8 +30,21 @@ DB_HOST = os.environ.get("DB_HOST", "db")
 DB_NAME = os.environ.get("DB_NAME", "canteencard")
 DB_USER = os.environ.get("DB_USER", "canteencard")
 DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
-JWT_SECRET = os.environ.get("JWT_SECRET", "supersecret")
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-session-key")
+
+
+def signing_key(name):
+    value = os.environ.get(name)
+    if value is None:
+        return secrets.token_urlsafe(32)
+    if len(value.strip()) < 32:
+        raise ValueError(f"{name} must contain at least 32 characters")
+    return value
+
+
+JWT_SECRET = signing_key("JWT_SECRET")
+SECRET_KEY = signing_key("SECRET_KEY")
+if JWT_SECRET == SECRET_KEY:
+    raise ValueError("JWT_SECRET and SECRET_KEY must be different")
 
 LOG_FILE = os.environ.get("CANTEENCARD_LOG", "/var/log/canteencard/app.log")
 EXPORT_DIR = "/app/exports/"
@@ -522,4 +535,4 @@ def healthz():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000)
