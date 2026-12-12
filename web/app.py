@@ -10,9 +10,11 @@ import time
 import base64
 import hashlib
 import secrets
+import stat
 import subprocess
 from decimal import Decimal, InvalidOperation
 from math import ceil
+from pathlib import Path
 from threading import Lock
 from time import monotonic
 
@@ -47,7 +49,7 @@ if JWT_SECRET == SECRET_KEY:
     raise ValueError("JWT_SECRET and SECRET_KEY must be different")
 
 LOG_FILE = os.environ.get("CANTEENCARD_LOG", "/var/log/canteencard/app.log")
-EXPORT_DIR = "/app/exports/"
+EXPORT_DIR = Path("/app/exports")
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
@@ -504,12 +506,17 @@ def admin_export_info():
     if not login_required("admin"):
         return redirect(url_for("login"))
     name = request.form.get("name", "")
-    result = subprocess.run(
-        "ls -l " + EXPORT_DIR + name,
-        shell=True, capture_output=True, text=True, timeout=10,
-    )
+    if not name.endswith(".csv") or Path(name).name != name:
+        return render_admin("Invalid export name.")
+    try:
+        info = (EXPORT_DIR / name).lstat()
+    except (OSError, ValueError):
+        return render_admin("Export not found.")
+    if not stat.S_ISREG(info.st_mode):
+        return render_admin("Export not found.")
+    modified = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(info.st_mtime))
     log(f"admin export-info name={name!r}")
-    return render_admin(result.stdout + result.stderr)
+    return render_admin(f"{name}: {info.st_size} bytes, modified {modified}")
 
 
 @app.route("/admin/log-count", methods=["POST"])
