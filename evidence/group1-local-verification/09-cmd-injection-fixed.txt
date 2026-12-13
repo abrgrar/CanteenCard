@@ -1,0 +1,14 @@
+# Finding 09 - command injection : FIXED (964d03e), :8092
+# 2026-12-13T00:36:25Z
+# admin session uses the rotated password from /run/admin-login/password (the git-history one is dead).
+
+## Same injection payload is refused (no shell; name is validated)
+POST /admin/export-info   name = '; id'
+Invalid export name.
+
+POST /admin/export-info   name = '; id; cat /app/config.env'  (path traversal style)
+Invalid export name.
+
+## The feature still works for a real export name
+POST /admin/export-info   name = 'transactions-2026-11.csv'
+transactions-2026-11.csv: 50 bytes, modified 2026-12-13 00:02:03 UTC

@@ -1,0 +1,6 @@
+=== fixed-branch regression suite (inside ccfix web) ===
+..................
+----------------------------------------------------------------------
+Ran 18 tests in 0.587s
+
+OK
