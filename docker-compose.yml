@@ -1,3 +1,9 @@
+x-app: &app
+  build: ./web
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   db:
     image: postgres:15
@@ -25,8 +31,7 @@ services:
       retries: 20
 
   provision:
-    build: ./web
-    user: "10001:10001"
+    <<: *app
     command: ["python", "provision.py"]
     environment:
       DB_HOST: /var/run/postgresql
@@ -39,7 +44,7 @@ services:
       - admin_login:/run/admin-login
 
   web:
-    build: ./web
+    <<: *app
     environment:
       DB_HOST: db
       DB_NAME: canteencard
@@ -48,16 +53,19 @@ services:
       JWT_SECRET:
       POSTGRES_PASSWORD_FILE: /run/webdb/password
     ports:
-      - "8081:5000"
+      - "127.0.0.1:8081:5000"
     depends_on:
       provision:
         condition: service_completed_successfully
     volumes:
-      - .:/project
       - webdb:/run/webdb:ro
+      - weblogs:/var/log/canteencard
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
 
 volumes:
   pgdata:
   dbsocket:
   webdb:
   admin_login:
+  weblogs:
