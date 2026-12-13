@@ -29,6 +29,28 @@ One row per flaw. Every row needs an attack that **you ran yourself** on your ow
 
 ## Fix verification
 
+### Group 1
+
+These local checks compare the baseline (`625f72f`) with the fixes. The four
+rows above still need the group's own attack reproductions.
+
+| # | Issue and location | Local check and result | Impact | Severity | Fix |
+|---|---|---|---|---|---|
+| 3 | Fixed signing keys in `web/app.py` and `docker-compose.yml` | Compare the default session and JWT keys in two fresh Web processes without printing the values. Both pairs matched on the baseline. The fixed processes generated four distinct keys. The token test also confirmed that rotating a key invalidates the old token. | Anyone who knows the signing keys can impersonate users. | Critical | `c130e2c` |
+| 9 | Shell command construction in `admin_export_info()` | Mock `subprocess.run` and request metadata for `transactions-2026-11.csv` in an admin test session. The baseline called a shell. The fix returned the size and date without launching a process. It also rejected links and paths outside the export directory. | An administrator could run commands with the Web process's privileges. | High | `7615aae` |
+| 10 | Exposed credentials in Git history, Compose and the Web image | Check the history of `.env` and the baseline build configuration. The deleted file contained two credential settings. After migration, the database owner's password was disabled, Web used a separate non-superuser role, and the generated admin password worked. | Exposed passwords could give access to the admin account or the database. | Critical | `2c21e0c` |
+| 11 | Excessive privileges in `web/Dockerfile` and `docker-compose.yml` | Compare the Web process UID and file modes. The baseline ran as root with mode `0777` on logs and backups. The fix ran as UID 10001 with no effective capabilities. Web could append to the `0600` log, could not read backups and had no project mount. | Local processes could alter logs and backups. A compromised Web process could change project files. | High | `7806f28` |
+
+All 18 tests passed on a new database and an upgraded one. The original seed
+database kept 15 accounts, 25 receipts and a total balance of €271.85.
+The HTTP checks covered admin login, export metadata, log counts, account
+creation, a cashier top-up and a student transfer.
+
+Run the suite against a seeded local test database with
+`docker compose exec -T -e CANTEENCARD_TEST_POSTGRES=1 web python -m unittest discover -s tests`.
+
+### Group 2
+
 - **#1** `web/tests/test_passwords.py` checks that hashes use different salts, that a wrong password is rejected, and that an upgraded account can still sign in. The local PostgreSQL upgrade ran twice. The account count, total balance and transaction count stayed the same, and the documented student could still sign in.
 - **#2** `web/tests/test_login_limit.py` checks the limit per client address, the next time window and concurrent attempts. A blocked submission returns `429` with `Retry-After` before the app queries the user database.
 - **#5** `web/tests/test_receipts.py` checks that the sender and recipient can read the receipt and an unrelated student gets `404`. `web/tests/test_receipt_postgres.py` signs in to the local PostgreSQL test app and opens the student's own receipt from the wallet.
