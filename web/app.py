@@ -31,7 +31,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 DB_HOST = os.environ.get("DB_HOST", "db")
 DB_NAME = os.environ.get("DB_NAME", "canteencard")
 DB_USER = os.environ.get("DB_USER", "canteencard")
-DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
+if "POSTGRES_PASSWORD_FILE" in os.environ:
+    DB_PASSWORD = Path(os.environ["POSTGRES_PASSWORD_FILE"]).read_text().strip()
+else:
+    DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
 
 
 def signing_key(name):
@@ -103,7 +106,6 @@ def password_matches(stored_hash, password):
     return check_password_hash(stored_hash, password)
 
 
-@app.cli.command("upgrade-password-hashes")
 def upgrade_password_hashes():
     """Protect passwords in a database created before the scrypt change."""
     old_passwords = query("SELECT id, password FROM users WHERE password ~ '^[0-9a-f]{32}$'")
@@ -112,6 +114,11 @@ def upgrade_password_hashes():
             "UPDATE users SET password = %s WHERE id = %s AND password = %s",
             (wrap_legacy_password(user["password"]), user["id"], user["password"]),
         )
+
+
+@app.cli.command("upgrade-password-hashes")
+def upgrade_password_hashes_command():
+    upgrade_password_hashes()
     click.echo("Password hash upgrade complete.")
 
 

@@ -59,17 +59,24 @@ docker compose up        # reloads the seed data
 
 After you change the code, rebuild: `docker compose up --build`.
 
-If you are keeping a database initialized before the password hashing update,
-upgrade it once with the new image before signing in:
+## Existing databases and local credentials
+
+Run `docker compose up --build` to upgrade an existing installation. The
+one-shot `provision` service upgrades legacy password hashes, keeps student
+and cashier logins, balances and receipts, and rotates the original admin
+password. Each upgraded account gets a direct scrypt hash on its next login.
+
+The database owner uses a private Unix socket. Web connects with a separate
+database role and a generated password in a read-only volume. The initial
+password for the `admin` account lives in a separate volume. To read it in
+your local terminal after setup, run
 
 ```
-docker compose build web
-docker compose run --rm web flask --app app upgrade-password-hashes
-docker compose up -d
+docker compose run --rm --no-deps provision cat /run/admin-login/password
 ```
 
-This keeps existing balances and passwords. The next successful sign-in
-replaces the upgraded hash with a scrypt hash of the password itself.
+Keep the volumes across restarts. A full reset with `down -v` also discards
+these passwords. Compose generates new ones on the next startup.
 
 The login form allows up to 10 sign-in submissions per client IP in each
 60-second window. This counter is kept in the running Flask process.
