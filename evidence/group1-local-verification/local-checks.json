@@ -1,0 +1,51 @@
+{
+  "setup": {
+    "baseline": {"commit": "625f72f", "web": "http://127.0.0.1:8091", "db_port": 5443, "notes": "db port published on all interfaces, as in the original compose"},
+    "fixed": {"commit": "964d03e", "web": "http://127.0.0.1:8092", "db_port": 5444, "notes": "db port bound to 127.0.0.1 only"},
+    "method": "Two isolated docker compose projects (ccbase, ccfix), each with its own fresh volumes. Same attack run against both.",
+    "teardown": "Both stacks and their volumes removed after the run."
+  },
+  "findings": [
+    {
+      "id": 3,
+      "flaw": "Hard-coded JWT and session signing keys",
+      "where": "web/app.py (JWT_SECRET, SECRET_KEY, _sign); docker-compose.yml",
+      "severity": "Critical",
+      "fix_commit": "c130e2c",
+      "attack": "Forge an HS256 JWT with the public default secret 'supersecret' claiming role=cashier, then call POST /api/topup with it. No login.",
+      "baseline": {"http": 200, "result": "accepted as cashier; bob 12.50 -> 17.50", "forged_secret": "supersecret"},
+      "fixed": {"http": 401, "result": "forged tokens (supersecret and dev-session-key) rejected; a genuine alice token still returns 200 on /api/receipt/9"}
+    },
+    {
+      "id": 9,
+      "flaw": "Shell command injection in the admin export tool",
+      "where": "web/app.py, admin_export_info()",
+      "severity": "High",
+      "fix_commit": "7615aae",
+      "attack": "As admin, POST /admin/export-info with name = '; id; cat /app/config.env'. The name is concatenated into a shell command (shell=True).",
+      "baseline": {"result": "command runs; output shows uid=0(root) and the plaintext DB password file contents"},
+      "fixed": {"result": "'Invalid export name.' for injection payloads; 'transactions-2026-11.csv: 50 bytes, modified ...' for a real name; no subprocess"}
+    },
+    {
+      "id": 10,
+      "flaw": "Exposed admin and database credentials",
+      "where": "git history of .env (commit 4b89c81); docker-compose.yml; web/Dockerfile (/app/config.env)",
+      "severity": "Critical",
+      "fix_commit": "2c21e0c",
+      "attack": "Recover POSTGRES_PASSWORD and ADMIN_PASSWORD from git history, then (a) connect to the exposed Postgres port with the DB password and (b) log into the web admin panel with the admin password.",
+      "baseline": {"result": "DB password dumps all 15 accounts and edits alice's balance to 99999; admin password logs into /admin (HTTP 302 -> /admin)"},
+      "fixed": {"result": "password absent from tracked files; leaked DB password rejected by pg_hba; owner role login disabled; web uses role canteencard_web; leaked admin password rejected at /login (HTTP 200, stays on login)"}
+    },
+    {
+      "id": 11,
+      "flaw": "Excessive container and file permissions",
+      "where": "web/Dockerfile; web volume mounts in docker-compose.yml",
+      "severity": "High",
+      "fix_commit": "7806f28",
+      "attack": "Inspect the running web container: process UID, file modes, and the project bind mount; write a file into /project from inside the container.",
+      "baseline": {"result": "uid=0(root); logs/backups 0777, config.env 0666; .:/project mounted rw; file written from the container appears on the host"},
+      "fixed": {"result": "uid=10001(canteen); no /project mount; rootfs read-only (touch /app fails); app.log 0600; CapEff=0, NoNewPrivs=1"}
+    }
+  ],
+  "regression": {"suite": "python -m unittest discover -s tests (CANTEENCARD_TEST_POSTGRES=1) on ccfix web", "ran": 18, "result": "OK"}
+}

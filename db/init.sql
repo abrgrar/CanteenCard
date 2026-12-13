@@ -22,7 +22,7 @@ CREATE TABLE transactions (
 );
 
 -- admin (id 1), cashiers (ids 2..3)
-INSERT INTO users (username,password,role,balance) VALUES ('admin','legacy-scrypt$scrypt:32768:8:1$kyIEZGLECTlDbb6v$3c7451640c716c5c3786df7ab7301bade9af2db60f8e9a0ac4c35b9a477f393eac923b4c22b355ec9ff6fee0911378ba1dd26b1572532265ecc970b383256ebf','admin',0);
+INSERT INTO users (username,password,role,balance) VALUES ('admin','!','admin',0);
 INSERT INTO users (username,password,role,balance) VALUES ('cashier.wu','legacy-scrypt$scrypt:32768:8:1$zpqrs4flMNqzdz4l$b1f652f8fbbf1531c24a9aab20494937738ef66155c8fcb91e0ccfe09fa40e6fff66f0f373c8b4b05a545fc42c0d2dfc084cb011b161eb7b7e152456a6e005ab','cashier',0);
 INSERT INTO users (username,password,role,balance) VALUES ('cashier.diaz','legacy-scrypt$scrypt:32768:8:1$nLm4pq4aVs1kcfz8$0e482b4cdec6136dbeba7bab99a0f443a5c2d4437ea92410b7fe29d545770bc5eec48c58ec735d3e05ad74f2d0bf74542e67018ae96c7c803319bfa41c53f490','cashier',0);
 

@@ -1,0 +1,32 @@
+# Finding 11 - container & file permissions : FIXED (964d03e), :8092
+# 2026-12-13T00:38:36Z
+
+## 1. The web process runs as a dedicated non-root user
+$ exec web id
+uid=10001(canteen) gid=10001(canteen) groups=10001(canteen)
+
+## 2. No project bind-mount exists
+$ exec web ls -la /project
+ls: cannot access '/project': No such file or directory
+
+## 3. Root filesystem is read-only - cannot drop a payload into /app
+$ exec web touch /app/payload.py
+touch: cannot touch '/app/payload.py': Read-only file system
+
+## 4. Log file is private (0600, owned by the app user); backups dir is 0700
+$ exec web stat -c '%a %U:%G %n' /var/log/canteencard/app.log /app/backups /app/exports
+600 canteen:canteen /var/log/canteencard/app.log
+700 root:root /app/backups
+750 root:canteen /app/exports
+$ exec web sh -c 'ls /app/config.env'  (the plaintext secret file is gone)
+ls: cannot access '/app/config.env': No such file or directory
+
+## 5. All Linux capabilities dropped + no-new-privileges
+$ exec web grep -E 'CapEff|NoNewPrivs' /proc/self/status
+CapEff:	0000000000000000
+NoNewPrivs:	1
+   (CapEff=0000000000000000 means no capabilities; NoNewPrivs=1 blocks setuid escalation)
+
+## 6. The app still works for the student
+GET /healthz -> HTTP 200
+   (alice login + wallet + receipt already shown working in 03-signing-keys-fixed.txt)

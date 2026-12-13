@@ -10,9 +10,11 @@ import time
 import base64
 import hashlib
 import secrets
+import stat
 import subprocess
 from decimal import Decimal, InvalidOperation
 from math import ceil
+from pathlib import Path
 from threading import Lock
 from time import monotonic
 
@@ -29,12 +31,28 @@ from werkzeug.security import check_password_hash, generate_password_hash
 DB_HOST = os.environ.get("DB_HOST", "db")
 DB_NAME = os.environ.get("DB_NAME", "canteencard")
 DB_USER = os.environ.get("DB_USER", "canteencard")
-DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
-JWT_SECRET = os.environ.get("JWT_SECRET", "supersecret")
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-session-key")
+if "POSTGRES_PASSWORD_FILE" in os.environ:
+    DB_PASSWORD = Path(os.environ["POSTGRES_PASSWORD_FILE"]).read_text().strip()
+else:
+    DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
+
+
+def signing_key(name):
+    value = os.environ.get(name)
+    if value is None:
+        return secrets.token_urlsafe(32)
+    if len(value.strip()) < 32:
+        raise ValueError(f"{name} must contain at least 32 characters")
+    return value
+
+
+JWT_SECRET = signing_key("JWT_SECRET")
+SECRET_KEY = signing_key("SECRET_KEY")
+if JWT_SECRET == SECRET_KEY:
+    raise ValueError("JWT_SECRET and SECRET_KEY must be different")
 
 LOG_FILE = os.environ.get("CANTEENCARD_LOG", "/var/log/canteencard/app.log")
-EXPORT_DIR = "/app/exports/"
+EXPORT_DIR = Path("/app/exports")
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
@@ -88,7 +106,6 @@ def password_matches(stored_hash, password):
     return check_password_hash(stored_hash, password)
 
 
-@app.cli.command("upgrade-password-hashes")
 def upgrade_password_hashes():
     """Protect passwords in a database created before the scrypt change."""
     old_passwords = query("SELECT id, password FROM users WHERE password ~ '^[0-9a-f]{32}$'")
@@ -97,6 +114,11 @@ def upgrade_password_hashes():
             "UPDATE users SET password = %s WHERE id = %s AND password = %s",
             (wrap_legacy_password(user["password"]), user["id"], user["password"]),
         )
+
+
+@app.cli.command("upgrade-password-hashes")
+def upgrade_password_hashes_command():
+    upgrade_password_hashes()
     click.echo("Password hash upgrade complete.")
 
 
@@ -491,12 +513,17 @@ def admin_export_info():
     if not login_required("admin"):
         return redirect(url_for("login"))
     name = request.form.get("name", "")
-    result = subprocess.run(
-        "ls -l " + EXPORT_DIR + name,
-        shell=True, capture_output=True, text=True, timeout=10,
-    )
+    if not name.endswith(".csv") or Path(name).name != name:
+        return render_admin("Invalid export name.")
+    try:
+        info = (EXPORT_DIR / name).lstat()
+    except (OSError, ValueError):
+        return render_admin("Export not found.")
+    if not stat.S_ISREG(info.st_mode):
+        return render_admin("Export not found.")
+    modified = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(info.st_mtime))
     log(f"admin export-info name={name!r}")
-    return render_admin(result.stdout + result.stderr)
+    return render_admin(f"{name}: {info.st_size} bytes, modified {modified}")
 
 
 @app.route("/admin/log-count", methods=["POST"])
@@ -522,4 +549,4 @@ def healthz():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000)
